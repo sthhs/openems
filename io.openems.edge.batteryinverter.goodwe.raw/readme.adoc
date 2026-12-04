@@ -10,6 +10,6 @@ The regular GoodWe component reads the same registers, but converts voltage (0.1
 
 The resolution is limited by the inverter: steps of 100 mV, 100 mA and 1 W.
 
-Configure it with the same Modbus bridge (`modbus.id`, FENECON Home: `modbus1`) and Unit-ID (247) as the existing `batteryInverter0`. It only reads, it never writes. The read is scheduled with low priority.
+Configure it with the same Modbus bridge (`modbus.id`, FENECON Home: `modbus1`) and Unit-ID (247) as the existing `batteryInverter0`. It only reads, it never writes. The read priority is configurable (`readPriority`, default LOW; HIGH reads every cycle).
 
 https://github.com/OpenEMS/openems/tree/develop/io.openems.edge.batteryinverter.goodwe.raw[Source Code icon:github[]]

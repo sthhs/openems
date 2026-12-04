@@ -41,6 +41,8 @@ public class BatteryInverterGoodWeRawImpl extends AbstractOpenemsModbusComponent
 	@Reference
 	private ConfigurationAdmin cm;
 
+	private Config config;
+
 	@Override
 	@Reference(policy = ReferencePolicy.STATIC, policyOption = ReferencePolicyOption.GREEDY, cardinality = ReferenceCardinality.MANDATORY)
 	protected void setModbus(BridgeModbus modbus) {
@@ -57,6 +59,7 @@ public class BatteryInverterGoodWeRawImpl extends AbstractOpenemsModbusComponent
 
 	@Activate
 	private void activate(ComponentContext context, Config config) throws OpenemsException {
+		this.config = config;
 		if (super.activate(context, config.id(), config.alias(), config.enabled(), config.modbusUnitId(), this.cm,
 				"Modbus", config.modbus_id())) {
 			return;
@@ -74,7 +77,7 @@ public class BatteryInverterGoodWeRawImpl extends AbstractOpenemsModbusComponent
 		// Voltage and current are in 0.1 V / 0.1 A; multiplying by 100 to mV and mA is
 		// exact, nothing is truncated. The power is already in W.
 		return new ModbusProtocol(this, //
-				new FC3ReadRegistersTask(REGISTER_V_BATTERY1, Priority.LOW, //
+				new FC3ReadRegistersTask(REGISTER_V_BATTERY1, this.config.readPriority(), //
 						m(BatteryInverterGoodWeRaw.ChannelId.VOLTAGE, new UnsignedWordElement(REGISTER_V_BATTERY1),
 								SCALE_FACTOR_2), //
 						m(BatteryInverterGoodWeRaw.ChannelId.CURRENT, new SignedWordElement(REGISTER_V_BATTERY1 + 1),

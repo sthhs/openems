@@ -2,6 +2,7 @@ package io.openems.edge.battery.fenecon.home.raw;
 
 import io.openems.common.test.AbstractComponentConfig;
 import io.openems.common.utils.ConfigUtils;
+import io.openems.edge.common.taskmanager.Priority;
 
 @SuppressWarnings("all")
 public class MyConfig extends AbstractComponentConfig implements Config {
@@ -10,6 +11,7 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 		private String id;
 		private String modbusId;
 		private int modbusUnitId;
+		private Priority readPriority = Priority.LOW;
 
 		private Builder() {
 		}
@@ -26,6 +28,11 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 
 		public Builder setModbusUnitId(int modbusUnitId) {
 			this.modbusUnitId = modbusUnitId;
+			return this;
+		}
+
+		public Builder setReadPriority(Priority readPriority) {
+			this.readPriority = readPriority;
 			return this;
 		}
 
@@ -63,5 +70,10 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 	@Override
 	public int modbusUnitId() {
 		return this.builder.modbusUnitId;
+	}
+
+	@Override
+	public Priority readPriority() {
+		return this.builder.readPriority;
 	}
 }

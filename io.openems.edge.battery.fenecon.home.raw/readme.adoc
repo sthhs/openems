@@ -9,6 +9,6 @@ The regular component `Battery.Fenecon.Home` converts the BMS values (0.1 A, 0.1
 
 The resolution is limited by the BMS: steps of 100 mA, 100 mV and 0.1 %.
 
-Configure it with the same Modbus bridge (`modbus.id`) and Unit-ID (1) as the existing `battery0`. It only reads, it never writes. The reads are scheduled with low priority.
+Configure it with the same Modbus bridge (`modbus.id`) and Unit-ID (1) as the existing `battery0`. It only reads, it never writes. The read priority is configurable (`readPriority`, default LOW; HIGH reads every cycle).
 
 https://github.com/OpenEMS/openems/tree/develop/io.openems.edge.battery.fenecon.home.raw[Source Code icon:github[]]

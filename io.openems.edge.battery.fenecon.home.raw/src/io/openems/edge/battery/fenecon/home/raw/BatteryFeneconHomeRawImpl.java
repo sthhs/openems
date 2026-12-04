@@ -43,6 +43,8 @@ public class BatteryFeneconHomeRawImpl extends AbstractOpenemsModbusComponent
 	@Reference
 	private ConfigurationAdmin cm;
 
+	private Config config;
+
 	@Override
 	@Reference(policy = ReferencePolicy.STATIC, policyOption = ReferencePolicyOption.GREEDY, cardinality = ReferenceCardinality.MANDATORY)
 	protected void setModbus(BridgeModbus modbus) {
@@ -59,6 +61,7 @@ public class BatteryFeneconHomeRawImpl extends AbstractOpenemsModbusComponent
 
 	@Activate
 	private void activate(ComponentContext context, Config config) throws OpenemsException {
+		this.config = config;
 		if (super.activate(context, config.id(), config.alias(), config.enabled(), config.modbusUnitId(), this.cm,
 				"Modbus", config.modbus_id())) {
 			return;
@@ -76,14 +79,14 @@ public class BatteryFeneconHomeRawImpl extends AbstractOpenemsModbusComponent
 		// Raw register values are in 0.1 V / 0.1 A / 0.1 %. Multiplying by 100 to mV
 		// and mA is exact; the SoC in 0.1 % is already ‰. Nothing is truncated.
 		var protocol = new ModbusProtocol(this, //
-				new FC3ReadRegistersTask(REGISTER_VOLTAGE, Priority.LOW, //
+				new FC3ReadRegistersTask(REGISTER_VOLTAGE, this.config.readPriority(), //
 						m(BatteryFeneconHomeRaw.ChannelId.VOLTAGE, new UnsignedWordElement(REGISTER_VOLTAGE),
 								SCALE_FACTOR_2), //
 						m(BatteryFeneconHomeRaw.ChannelId.CURRENT, new SignedWordElement(REGISTER_VOLTAGE + 1),
 								SCALE_FACTOR_2), //
 						m(BatteryFeneconHomeRaw.ChannelId.SOC, new UnsignedWordElement(REGISTER_VOLTAGE + 2))));
 
-		protocol.addTask(new FC3ReadRegistersTask(REGISTER_TOWER_0_VOLTAGE, Priority.LOW, //
+		protocol.addTask(new FC3ReadRegistersTask(REGISTER_TOWER_0_VOLTAGE, this.config.readPriority(), //
 				m(BatteryFeneconHomeRaw.ChannelId.TOWER_0_VOLTAGE, new UnsignedWordElement(REGISTER_TOWER_0_VOLTAGE),
 						SCALE_FACTOR_2), //
 				m(BatteryFeneconHomeRaw.ChannelId.TOWER_0_CURRENT, new SignedWordElement(REGISTER_TOWER_0_VOLTAGE + 1),
