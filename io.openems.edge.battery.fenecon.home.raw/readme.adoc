@@ -1,0 +1,14 @@
+= FENECON Home Battery Raw Values
+
+Reads current, voltage and state of charge of the FENECON Home battery management system (BMS) a second time and stores them without loss of resolution.
+
+The regular component `Battery.Fenecon.Home` converts the BMS values (0.1 A, 0.1 V, 0.1 %) to whole numbers by truncation, so for example every current below 1 A shows as 0 A. This component reads the same registers (506-508 and 10010-10011 of the first tower) and provides them as:
+
+* `Current` in mA, `Voltage` in mV, `Soc` in ‰ (0.1 %)
+* `Tower0Voltage` in mV and `Tower0Current` in mA for the first tower
+
+The resolution is limited by the BMS: steps of 100 mA, 100 mV and 0.1 %.
+
+Configure it with the same Modbus bridge (`modbus.id`) and Unit-ID (1) as the existing `battery0`. It only reads, it never writes. The reads are scheduled with low priority.
+
+https://github.com/OpenEMS/openems/tree/develop/io.openems.edge.battery.fenecon.home.raw[Source Code icon:github[]]
