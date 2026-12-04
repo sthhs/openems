@@ -1,0 +1,15 @@
+= GoodWe Battery-Inverter Raw Values
+
+Reads battery voltage, current and power of a GoodWe hybrid inverter (e.g. in a FENECON Home) a second time and stores them without loss of resolution.
+
+The regular GoodWe component reads the same registers, but converts voltage (0.1 V) and current (0.1 A) to whole numbers by truncation, so for example every current below 1 A shows as 0 A. The power is used for the derived DC discharge power only after a 100 W dead band in some states. This component reads registers 35180-35183 and provides them as:
+
+* `Voltage` in mV (register 35180, 0.1 V)
+* `Current` in mA (register 35181, 0.1 A), same sign as the GoodWe channel `IBattery1`
+* `Power` in W (registers 35182-35183), same sign as the GoodWe channel `PBattery1` (positive = discharge)
+
+The resolution is limited by the inverter: steps of 100 mV, 100 mA and 1 W.
+
+Configure it with the same Modbus bridge (`modbus.id`, FENECON Home: `modbus1`) and Unit-ID (247) as the existing `batteryInverter0`. It only reads, it never writes. The read is scheduled with low priority.
+
+https://github.com/OpenEMS/openems/tree/develop/io.openems.edge.batteryinverter.goodwe.raw[Source Code icon:github[]]
