@@ -71,7 +71,7 @@ public class IoShellyPlusAddOnImpl extends AbstractOpenemsComponent
 	private Set<String> additionalSensors = Set.of();
 	private Set<String> excludedSensors = Set.of();
 
-	/** Provide the {@link Thermometer} channel? */
+	/** Provides the {@link Thermometer} channel. */
 	private boolean thermometerEnabled;
 	/** Configured Thermometer sensor key; blank = first detected temperature sensor. */
 	private String thermometerSensor = "";

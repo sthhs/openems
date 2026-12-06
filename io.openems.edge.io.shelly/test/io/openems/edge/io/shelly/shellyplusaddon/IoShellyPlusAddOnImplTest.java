@@ -108,6 +108,123 @@ public class IoShellyPlusAddOnImplTest {
 				.deactivate();
 	}
 
+	@Test
+	public void testThermometerAutoSelect() throws Exception {
+		final var sut = new IoShellyPlusAddOnImpl();
+		final var httpTestBundle = DummyBridgeHttpBundle.of();
+		final var dummyCycleSubscriber = new DummyCycleSubscriber();
+		new ComponentTest(sut) //
+				.addReference("httpBridgeFactory", httpTestBundle.factory()) //
+				.addReference("httpBridgeCycleServiceDefinition",
+						new HttpBridgeCycleServiceDefinition(dummyCycleSubscriber)) //
+				.activate(MyConfig.create() //
+						.setId("io0") //
+						.setIp("127.0.0.1") //
+						.setThermometerEnabled(true) //
+						.build()) //
+
+				.next(new TestCase("Lowest temperature sensor is used as Thermometer") //
+						.onBeforeProcessImage(() -> {
+							httpTestBundle.forceNextSuccessfulResult(HttpResponse.ok(STATUS));
+							triggerFetch(dummyCycleSubscriber);
+						}) //
+						.onAfterProcessImage(() -> {
+							assertEquals(225, value(sut, "Temperature")); // temperature:100
+							assertEquals(225, value(sut, "Temperature100")); // still a normal channel
+						})) //
+
+				.next(new TestCase("Thermometer is unknown on error") //
+						.onBeforeProcessImage(() -> {
+							httpTestBundle.forceNextFailedResult(HttpError.ResponseError.notFound());
+							triggerFetch(dummyCycleSubscriber);
+						}) //
+						.onAfterProcessImage(() -> assertEquals(null, value(sut, "Temperature")))) //
+
+				.deactivate();
+	}
+
+	@Test
+	public void testThermometerSelectedSensor() throws Exception {
+		final var sut = new IoShellyPlusAddOnImpl();
+		final var httpTestBundle = DummyBridgeHttpBundle.of();
+		final var dummyCycleSubscriber = new DummyCycleSubscriber();
+		new ComponentTest(sut) //
+				.addReference("httpBridgeFactory", httpTestBundle.factory()) //
+				.addReference("httpBridgeCycleServiceDefinition",
+						new HttpBridgeCycleServiceDefinition(dummyCycleSubscriber)) //
+				.activate(MyConfig.create() //
+						.setId("io0") //
+						.setIp("127.0.0.1") //
+						.setThermometerEnabled(true) //
+						.setThermometerSensor("temperature:101") //
+						.build()) //
+
+				.next(new TestCase("Configured sensor is used as Thermometer") //
+						.onBeforeProcessImage(() -> {
+							httpTestBundle.forceNextSuccessfulResult(HttpResponse.ok(STATUS));
+							triggerFetch(dummyCycleSubscriber);
+						}) //
+						.onAfterProcessImage(() -> assertEquals(-50, value(sut, "Temperature")))) //
+
+				.deactivate();
+	}
+
+	@Test
+	public void testThermometerWithoutAutoDetect() throws Exception {
+		final var sut = new IoShellyPlusAddOnImpl();
+		final var httpTestBundle = DummyBridgeHttpBundle.of();
+		final var dummyCycleSubscriber = new DummyCycleSubscriber();
+		new ComponentTest(sut) //
+				.addReference("httpBridgeFactory", httpTestBundle.factory()) //
+				.addReference("httpBridgeCycleServiceDefinition",
+						new HttpBridgeCycleServiceDefinition(dummyCycleSubscriber)) //
+				.activate(MyConfig.create() //
+						.setId("io0") //
+						.setIp("127.0.0.1") //
+						.setAutoDetect(false) //
+						.setThermometerEnabled(true) //
+						.build()) //
+
+				.next(new TestCase("Thermometer sensor is read although auto-detect is off") //
+						.onBeforeProcessImage(() -> {
+							httpTestBundle.forceNextSuccessfulResult(HttpResponse.ok(STATUS));
+							triggerFetch(dummyCycleSubscriber);
+						}) //
+						.onAfterProcessImage(() -> {
+							assertEquals(225, value(sut, "Temperature"));
+							assertEquals("NO_CHANNEL", value(sut, "Humidity100")); // not read
+						})) //
+
+				.deactivate();
+	}
+
+	@Test
+	public void testThermometerDisabled() throws Exception {
+		final var sut = new IoShellyPlusAddOnImpl();
+		final var httpTestBundle = DummyBridgeHttpBundle.of();
+		final var dummyCycleSubscriber = new DummyCycleSubscriber();
+		new ComponentTest(sut) //
+				.addReference("httpBridgeFactory", httpTestBundle.factory()) //
+				.addReference("httpBridgeCycleServiceDefinition",
+						new HttpBridgeCycleServiceDefinition(dummyCycleSubscriber)) //
+				.activate(MyConfig.create() //
+						.setId("io0") //
+						.setIp("127.0.0.1") //
+						.build()) //
+
+				.next(new TestCase("Thermometer stays unknown if disabled") //
+						.onBeforeProcessImage(() -> {
+							httpTestBundle.forceNextSuccessfulResult(HttpResponse.ok(STATUS));
+							triggerFetch(dummyCycleSubscriber);
+						}) //
+						.onAfterProcessImage(() -> {
+							assertEquals(225, value(sut, "Temperature100"));
+							assertEquals(null, value(sut, "Temperature"));
+						})) //
+
+				.deactivate();
+	}
+
 	/**
 	 * Advances the dummy cycle so that one HTTP request is executed. The component
 	 * subscribes every 2 cycles, so two cycle events are needed per fetch.
