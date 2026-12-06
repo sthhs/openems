@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
+import org.osgi.service.cm.ConfigurationAdmin;
 import org.osgi.service.component.ComponentContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
@@ -31,12 +32,15 @@ import io.openems.common.bridge.http.api.HttpResponse;
 import io.openems.common.channel.PersistencePriority;
 import io.openems.common.channel.Unit;
 import io.openems.common.types.OpenemsType;
+import io.openems.common.utils.StringUtils;
+import io.openems.edge.bridge.http.cycle.HttpBridgeCycleService;
 import io.openems.edge.bridge.http.cycle.HttpBridgeCycleServiceDefinition;
 import io.openems.edge.common.channel.Channel;
 import io.openems.edge.common.channel.ChannelId.ChannelIdImpl;
 import io.openems.edge.common.channel.Doc;
 import io.openems.edge.common.component.AbstractOpenemsComponent;
 import io.openems.edge.common.component.OpenemsComponent;
+import io.openems.edge.common.mdns.MDnsDiscovery;
 
 @Designate(ocd = Config.class, factory = true)
 @Component(//
@@ -51,21 +55,39 @@ public class IoShellyPlusAddOnImpl extends AbstractOpenemsComponent
 	private static final Set<String> KNOWN_PREFIXES = Set.of(//
 			"temperature", "humidity", "voltmeter", "input");
 
+	/** AddOn sensors use instance ids >= 100; the Shelly host device uses ids < 100. */
+	private static final int ADDON_MIN_ID = 100;
+
 	private final Logger log = LoggerFactory.getLogger(IoShellyPlusAddOnImpl.class);
 
 	/** Dynamically created sensor channels, keyed by Shelly status key (e.g. "temperature:100"). */
 	private final Map<String, Channel<?>> sensorChannels = new TreeMap<>();
 
-	private String baseUrl;
+	/** The mDNS service type that every Shelly device announces itself under. */
+	private static final String SHELLY_MDNS_SERVICE_TYPE = "_shelly._tcp.local.";
+
+	/** Poll {@code Shelly.GetStatus} every so many cycles. */
+	private static final int POLL_CYCLE = 2;
+
 	private boolean autoDetect;
 	private Set<String> additionalSensors = Set.of();
 	private Set<String> excludedSensors = Set.of();
 
 	@Reference
+	protected volatile ConfigurationAdmin configurationAdmin;
+	@Reference
+	private MDnsDiscovery mDnsDiscovery;
+	@Reference
 	private BridgeHttpFactory httpBridgeFactory;
 	@Reference
 	private HttpBridgeCycleServiceDefinition httpBridgeCycleServiceDefinition;
 	private BridgeHttp httpBridge;
+	private HttpBridgeCycleService cycleService;
+
+	private String baseUrl;
+	private String lastKnownIp;
+	private AutoCloseable mdnsUnsubscribe;
+	private volatile boolean activated;
 
 	public IoShellyPlusAddOnImpl() {
 		super(//
@@ -74,28 +96,131 @@ public class IoShellyPlusAddOnImpl extends AbstractOpenemsComponent
 	}
 
 	@Activate
-	protected void activate(ComponentContext context, Config config) {
+	protected synchronized void activate(ComponentContext context, Config config) {
 		super.activate(context, config.id(), config.alias(), config.enabled());
-		this.baseUrl = "http://" + config.ip();
 		this.autoDetect = config.autoDetect();
 		this.additionalSensors = new HashSet<>(Arrays.asList(config.additionalSensors()));
 		this.excludedSensors = new HashSet<>(Arrays.asList(config.excludedSensors()));
 		this.httpBridge = this.httpBridgeFactory.get();
-		final var cycleService = this.httpBridge.createService(this.httpBridgeCycleServiceDefinition);
+		this.cycleService = this.httpBridge.createService(this.httpBridgeCycleServiceDefinition);
+		this.activated = true;
+
 		if (!this.isEnabled()) {
 			return;
 		}
-		cycleService.subscribeJsonCycle(2, this.baseUrl + "/rpc/Shelly.GetStatus", this::processHttpResult);
+
+		final var ip = config.ip();
+		final var mdnsName = config.mdnsName();
+		if (!StringUtils.isNullOrBlank(mdnsName)) {
+			// mDNS configured: fall back to the configured IP until mDNS resolves.
+			if (!StringUtils.isNullOrBlank(ip)) {
+				this.lastKnownIp = ip;
+				this.subscribe(ip);
+			}
+			this.subscribeMdns(mdnsName);
+
+		} else if (!StringUtils.isNullOrBlank(ip)) {
+			this.subscribe(ip);
+
+		} else {
+			this.logWarn(this.log, "No valid IP or MDNS Name configured.");
+			this._setSlaveCommunicationFailed(true);
+		}
 	}
 
 	@Override
 	@Deactivate
-	protected void deactivate() {
+	protected synchronized void deactivate() {
+		this.activated = false;
+		this.unsubscribeMdns();
 		if (this.httpBridge != null) {
 			this.httpBridgeFactory.unget(this.httpBridge);
 			this.httpBridge = null;
 		}
 		super.deactivate();
+	}
+
+	/**
+	 * Subscribes to the Shelly mDNS service and keeps the device IP up to date.
+	 *
+	 * @param mdnsName the configured mDNS name of the device
+	 */
+	private void subscribeMdns(String mdnsName) {
+		this.mdnsUnsubscribe = this.mDnsDiscovery.subscribeService(SHELLY_MDNS_SERVICE_TYPE, mdnsName, event -> {
+			switch (event) {
+			case MDnsDiscovery.MDnsEvent.ServiceAdded _ -> {
+				// wait for the resolved event
+			}
+			case MDnsDiscovery.MDnsEvent.ServiceResolved resolved -> {
+				if (resolved.addresses().isEmpty()) {
+					return;
+				}
+				this.onIpAddressResolved(resolved.addresses().getFirst().getHostAddress());
+			}
+			case MDnsDiscovery.MDnsEvent.ServiceRemoved _ -> this.onIpAddressResolved(null);
+			}
+		});
+	}
+
+	private void unsubscribeMdns() {
+		if (this.mdnsUnsubscribe != null) {
+			try {
+				this.mdnsUnsubscribe.close();
+			} catch (Exception e) {
+				this.logWarn(this.log, "Error during mDNS unsubscribe: " + e.getMessage());
+			}
+			this.mdnsUnsubscribe = null;
+		}
+	}
+
+	/**
+	 * Handles a resolved (or lost) mDNS IP address: a new IP is persisted to the
+	 * configuration (triggering a re-activation), an unchanged IP simply keeps the
+	 * current subscription, and a lost connection falls back to the last known IP.
+	 *
+	 * @param ipAddress the resolved IP address, or {@code null} if the service was
+	 *                  removed
+	 */
+	private synchronized void onIpAddressResolved(String ipAddress) {
+		if (!StringUtils.isNullOrBlank(ipAddress)) {
+			if (ipAddress.equals(this.lastKnownIp)) {
+				this.subscribe(ipAddress);
+			} else {
+				this.lastKnownIp = ipAddress;
+				if (OpenemsComponent.updateConfigurationProperty(this.configurationAdmin, this.servicePid(), "ip",
+						ipAddress)) {
+					this.logInfo(this.log, "Persisted last valid IP [" + ipAddress + "] for [" + this.id()
+							+ "]. Component will be re-activated.");
+				} else {
+					this.subscribe(ipAddress);
+				}
+			}
+
+		} else if (this.lastKnownIp != null) {
+			this.logInfo(this.log, "mDNS connection lost. Falling back to last known IP [" + this.lastKnownIp + "]");
+			this.subscribe(this.lastKnownIp);
+		}
+	}
+
+	/**
+	 * Subscribes the cyclic {@code Shelly.GetStatus} poll to the given IP address,
+	 * replacing any previous subscription. Does nothing if already subscribed to
+	 * this IP.
+	 *
+	 * @param ip the device IP address
+	 */
+	private synchronized void subscribe(String ip) {
+		if (!this.activated) {
+			return;
+		}
+		final var newBaseUrl = "http://" + ip;
+		if (newBaseUrl.equals(this.baseUrl)) {
+			return; // already subscribed to this IP
+		}
+		this.cycleService.removeAllCycleEndpoints();
+		this.baseUrl = newBaseUrl;
+		this.cycleService.subscribeJsonCycle(POLL_CYCLE, this.baseUrl + "/rpc/Shelly.GetStatus",
+				this::processHttpResult);
 	}
 
 	private void processHttpResult(HttpResponse<JsonElement> result, Throwable error) {
@@ -116,16 +241,42 @@ public class IoShellyPlusAddOnImpl extends AbstractOpenemsComponent
 			return;
 		}
 
-		// Auto-detection: every reported sensor key, unless excluded.
+		// Auto-detection: every reported AddOn sensor, unless excluded. AddOn sensors
+		// use instance ids >= 100; the Shelly host device numbers its own components
+		// from 0 (e.g. input:0, switch:0) - those belong to the Shelly itself and are
+		// not read here, but can still be forced via additionalSensors.
 		if (this.autoDetect) {
 			for (var entry : status.entrySet()) {
-				this.readSensor(status, entry.getKey());
+				if (isAddOnSensorKey(entry.getKey())) {
+					this.readSensor(status, entry.getKey());
+				}
 			}
 		}
 		// Forced sensors (manual override): always read, even if auto-detection is off
 		// or the device did not report them in this cycle.
 		for (var key : this.additionalSensors) {
 			this.readSensor(status, key);
+		}
+	}
+
+	/**
+	 * Returns true if the status key is a sensor of the AddOn itself. The Shelly
+	 * AddOn numbers its sensors with instance ids >= 100, while the host Shelly
+	 * device numbers its own components from 0. Used to limit auto-detection to the
+	 * AddOn's sensors; forced sensors (additionalSensors) bypass this.
+	 *
+	 * @param key the Shelly status key, e.g. "temperature:100" or "input:0"
+	 * @return true for a known sensor prefix with id >= 100
+	 */
+	private static boolean isAddOnSensorKey(String key) {
+		final var colon = key.indexOf(':');
+		if (colon < 0 || !KNOWN_PREFIXES.contains(key.substring(0, colon))) {
+			return false;
+		}
+		try {
+			return Integer.parseInt(key.substring(colon + 1)) >= ADDON_MIN_ID;
+		} catch (NumberFormatException e) {
+			return false;
 		}
 	}
 
