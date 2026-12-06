@@ -42,6 +42,7 @@ import io.openems.edge.common.component.AbstractOpenemsComponent;
 import io.openems.edge.common.component.OpenemsComponent;
 import io.openems.edge.common.mdns.MDnsDiscovery;
 import io.openems.edge.io.shelly.common.ShellyMdnsResolver;
+import io.openems.edge.thermometer.api.Thermometer;
 
 @Designate(ocd = Config.class, factory = true)
 @Component(//
@@ -50,14 +51,13 @@ import io.openems.edge.io.shelly.common.ShellyMdnsResolver;
 		configurationPolicy = ConfigurationPolicy.REQUIRE//
 )
 public class IoShellyPlusAddOnImpl extends AbstractOpenemsComponent
-		implements IoShellyPlusAddOn, OpenemsComponent {
+		implements IoShellyPlusAddOn, Thermometer, OpenemsComponent {
 
 	/** Shelly status keys whose values this component can read. */
 	private static final Set<String> KNOWN_PREFIXES = Set.of(//
 			"temperature", "humidity", "voltmeter", "input");
 
-	/** AddOn sensors use instance ids >= 100; the Shelly host device uses ids < 100. */
-	private static final int ADDON_MIN_ID = 100;
+	private static final String TEMPERATURE_PREFIX = "temperature:";
 
 	private final Logger log = LoggerFactory.getLogger(IoShellyPlusAddOnImpl.class);
 
@@ -70,6 +70,16 @@ public class IoShellyPlusAddOnImpl extends AbstractOpenemsComponent
 	private boolean autoDetect;
 	private Set<String> additionalSensors = Set.of();
 	private Set<String> excludedSensors = Set.of();
+
+	/** Provide the {@link Thermometer} channel? */
+	private boolean thermometerEnabled;
+	/** Configured Thermometer sensor key; blank = first detected temperature sensor. */
+	private String thermometerSensor = "";
+	/**
+	 * The sensor key that currently feeds the {@link Thermometer} channel; null if
+	 * none.
+	 */
+	private volatile String activeThermometerKey = null;
 
 	@Reference
 	protected volatile ConfigurationAdmin configurationAdmin;
@@ -90,6 +100,7 @@ public class IoShellyPlusAddOnImpl extends AbstractOpenemsComponent
 	public IoShellyPlusAddOnImpl() {
 		super(//
 				OpenemsComponent.ChannelId.values(), //
+				Thermometer.ChannelId.values(), //
 				IoShellyPlusAddOn.ChannelId.values());
 	}
 
@@ -99,6 +110,11 @@ public class IoShellyPlusAddOnImpl extends AbstractOpenemsComponent
 		this.autoDetect = config.autoDetect();
 		this.additionalSensors = new HashSet<>(Arrays.asList(config.additionalSensors()));
 		this.excludedSensors = new HashSet<>(Arrays.asList(config.excludedSensors()));
+		this.thermometerEnabled = config.thermometerEnabled();
+		this.thermometerSensor = StringUtils.isNullOrBlank(config.thermometerSensor()) //
+				? "" //
+				: config.thermometerSensor().trim();
+		this.activeThermometerKey = null;
 		this.httpBridge = this.httpBridgeFactory.get();
 		this.cycleService = this.httpBridge.createService(this.httpBridgeCycleServiceDefinition);
 		this.activated = true;
@@ -199,6 +215,7 @@ public class IoShellyPlusAddOnImpl extends AbstractOpenemsComponent
 			this.logDebug(this.log, error.getMessage());
 			// keep known sensor channels; mark them as unknown
 			this.sensorChannels.values().forEach(c -> c.setNextValue(null));
+			this._setTemperature(null);
 			return;
 		}
 
@@ -207,18 +224,17 @@ public class IoShellyPlusAddOnImpl extends AbstractOpenemsComponent
 			status = getAsJsonObject(result.data());
 		} catch (Exception e) {
 			this.logDebug(this.log, e.getMessage());
+			this._setTemperature(null);
 			return;
 		}
 
-		// Auto-detection: every reported AddOn sensor, unless excluded. AddOn sensors
-		// use instance ids >= 100; the Shelly host device numbers its own components
-		// from 0 (e.g. input:0, switch:0) - those belong to the Shelly itself and are
-		// not read here, but can still be forced via additionalSensors.
+		// Decide which sensor feeds the Thermometer channel in this cycle.
+		this.activeThermometerKey = this.resolveThermometerKey(status);
+
+		// Auto-detection: every reported sensor key, unless excluded.
 		if (this.autoDetect) {
 			for (var entry : status.entrySet()) {
-				if (isAddOnSensorKey(entry.getKey())) {
-					this.readSensor(status, entry.getKey());
-				}
+				this.readSensor(status, entry.getKey());
 			}
 		}
 		// Forced sensors (manual override): always read, even if auto-detection is off
@@ -226,27 +242,52 @@ public class IoShellyPlusAddOnImpl extends AbstractOpenemsComponent
 		for (var key : this.additionalSensors) {
 			this.readSensor(status, key);
 		}
+		// The Thermometer sensor must always be read, even if auto-detection is off
+		// and it is not listed as additional sensor.
+		final var thermoKey = this.activeThermometerKey;
+		if (thermoKey != null && !this.autoDetect && !this.additionalSensors.contains(thermoKey)) {
+			this.readSensor(status, thermoKey);
+		}
+		// Thermometer enabled, but no matching sensor available: mark as unknown.
+		if (this.thermometerEnabled && thermoKey == null) {
+			this._setTemperature(null);
+		}
 	}
 
 	/**
-	 * Returns true if the status key is a sensor of the AddOn itself. The Shelly
-	 * AddOn numbers its sensors with instance ids >= 100, while the host Shelly
-	 * device numbers its own components from 0. Used to limit auto-detection to the
-	 * AddOn's sensors; forced sensors (additionalSensors) bypass this.
+	 * Determines the status key of the sensor that feeds the {@link Thermometer}
+	 * channel: the configured key, or - if none is configured - the detected
+	 * temperature sensor with the lowest ID.
 	 *
-	 * @param key the Shelly status key, e.g. "temperature:100" or "input:0"
-	 * @return true for a known sensor prefix with id >= 100
+	 * @param status the full {@code Shelly.GetStatus} response
+	 * @return the key; null if the Thermometer is disabled or no sensor is found
 	 */
-	private static boolean isAddOnSensorKey(String key) {
-		final var colon = key.indexOf(':');
-		if (colon < 0 || !KNOWN_PREFIXES.contains(key.substring(0, colon))) {
-			return false;
+	private String resolveThermometerKey(JsonObject status) {
+		if (!this.thermometerEnabled) {
+			return null;
 		}
-		try {
-			return Integer.parseInt(key.substring(colon + 1)) >= ADDON_MIN_ID;
-		} catch (NumberFormatException e) {
-			return false;
+		if (!this.thermometerSensor.isEmpty()) {
+			return this.thermometerSensor;
 		}
+		String best = null;
+		int bestId = Integer.MAX_VALUE;
+		for (var entry : status.entrySet()) {
+			final var key = entry.getKey();
+			if (!key.startsWith(TEMPERATURE_PREFIX) || this.excludedSensors.contains(key)
+					|| !entry.getValue().isJsonObject()) {
+				continue;
+			}
+			try {
+				final var id = Integer.parseInt(key.substring(TEMPERATURE_PREFIX.length()));
+				if (id < bestId) {
+					bestId = id;
+					best = key;
+				}
+			} catch (NumberFormatException e) {
+				// ignore unexpected key format
+			}
+		}
+		return best;
 	}
 
 	/**
@@ -254,6 +295,10 @@ public class IoShellyPlusAddOnImpl extends AbstractOpenemsComponent
 	 * "temperature:100") and writes its value into the matching channel. The
 	 * channel is created on first sight. Does nothing for keys that are not
 	 * sensors or that are excluded.
+	 *
+	 * <p>
+	 * If the key is the active Thermometer sensor, the temperature is additionally
+	 * written to the {@link Thermometer} channel.
 	 *
 	 * @param status the full {@code Shelly.GetStatus} response
 	 * @param key    the sensor's status key
@@ -266,11 +311,16 @@ public class IoShellyPlusAddOnImpl extends AbstractOpenemsComponent
 		if (colon < 0 || !KNOWN_PREFIXES.contains(key.substring(0, colon))) {
 			return;
 		}
+		final var isThermometer = key.equals(this.activeThermometerKey);
+
 		if (!status.has(key) || !status.get(key).isJsonObject()) {
 			// forced sensor currently not reported by the device
 			var existing = this.sensorChannels.get(key);
 			if (existing != null) {
 				existing.setNextValue(null);
+			}
+			if (isThermometer) {
+				this._setTemperature(null);
 			}
 			return;
 		}
@@ -279,8 +329,18 @@ public class IoShellyPlusAddOnImpl extends AbstractOpenemsComponent
 			final var sensor = getAsJsonObject(status, key);
 			final var prefix = key.substring(0, colon);
 			switch (prefix) {
-			case "temperature" -> getAsOptionalFloat(sensor, "tC").ifPresent(v -> this
-					.getOrCreateChannel(key, OpenemsType.INTEGER, Unit.DEZIDEGREE_CELSIUS).setNextValue(round(v * 10)));
+			case "temperature" -> {
+				final var tC = getAsOptionalFloat(sensor, "tC");
+				if (tC.isPresent()) {
+					final int dC = round(tC.get() * 10);
+					this.getOrCreateChannel(key, OpenemsType.INTEGER, Unit.DEZIDEGREE_CELSIUS).setNextValue(dC);
+					if (isThermometer) {
+						this._setTemperature(dC);
+					}
+				} else if (isThermometer) {
+					this._setTemperature(null);
+				}
+			}
 			case "humidity" -> getAsOptionalFloat(sensor, "rh").ifPresent(
 					v -> this.getOrCreateChannel(key, OpenemsType.INTEGER, Unit.PERCENT).setNextValue(round(v)));
 			case "voltmeter" -> getAsOptionalFloat(sensor, "voltage").ifPresent(v -> this
@@ -300,6 +360,9 @@ public class IoShellyPlusAddOnImpl extends AbstractOpenemsComponent
 			}
 		} catch (Exception e) {
 			this.logDebug(this.log, e.getMessage());
+			if (isThermometer) {
+				this._setTemperature(null);
+			}
 		}
 	}
 

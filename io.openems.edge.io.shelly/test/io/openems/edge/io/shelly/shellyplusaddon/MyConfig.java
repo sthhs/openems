@@ -12,6 +12,8 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 		private boolean autoDetect = true;
 		private String[] additionalSensors = {};
 		private String[] excludedSensors = {};
+		private boolean thermometerEnabled = false;
+		private String thermometerSensor = "";
 
 		private Builder() {
 		}
@@ -43,6 +45,16 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 
 		public Builder setExcludedSensors(String... excludedSensors) {
 			this.excludedSensors = excludedSensors;
+			return this;
+		}
+
+		public Builder setThermometerEnabled(boolean thermometerEnabled) {
+			this.thermometerEnabled = thermometerEnabled;
+			return this;
+		}
+
+		public Builder setThermometerSensor(String thermometerSensor) {
+			this.thermometerSensor = thermometerSensor;
 			return this;
 		}
 
@@ -90,5 +102,15 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 	@Override
 	public String[] excludedSensors() {
 		return this.builder.excludedSensors;
+	}
+
+	@Override
+	public boolean thermometerEnabled() {
+		return this.builder.thermometerEnabled;
+	}
+
+	@Override
+	public String thermometerSensor() {
+		return this.builder.thermometerSensor;
 	}
 }
