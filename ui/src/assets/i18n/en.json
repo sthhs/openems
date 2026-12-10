@@ -891,6 +891,9 @@
         "SMART_EVENTS": "Smart Events"
     },
     "LIVE": {
+        "COCKPIT": {
+            "NOT_CONFIGURED": "No custom cockpit configured."
+        },
         "PULL_TO_REFRESH": "Pull this banner to refresh"
     },
     "LOADING_SCREEN": {

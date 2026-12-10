@@ -99,6 +99,7 @@ import { ControllerPeakShavingSymmetricTimeSlotHistoryComponent } from "src/app/
 import { ControllerPeakShavingSymmetricTimeSlotHomeComponent } from "src/app/edge/live/Controller/peak-shaving/Symmetric_TimeSlot/new-navigation/new-navigation";
 import { ControllerPeakShavingSymmetricTimeSlotSettingsComponent } from "src/app/edge/live/Controller/peak-shaving/Symmetric_TimeSlot/settings/settings";
 import { ControllerEssFixReactivePowerComponent } from "src/app/edge/live/Controller/symmetric/FixReactivePower/new-navigation/new-navigation";
+import { CockpitComponent } from "src/app/edge/live/cockpit/cockpit.component";
 import { LiveComponent as EdgeLiveComponent } from "src/app/edge/live/live.component";
 import { EvcsApiClusterHomeComponent } from "src/app/edge/live/Multiple/evcs-api-cluster/new-navigation/new-navigation";
 import { NavigationInfoComponent } from "src/app/edge/live/navigation-info/navigation-info";
@@ -683,6 +684,8 @@ export const commonRoutes: Routes = [
 
 export const newNavigationRoutes: Routes = [
     { path: "", component: EdgeLiveComponent },
+    { path: "cockpit", component: CockpitComponent },
+    { path: "cockpit/:cockpitId", component: CockpitComponent },
     ...commonRoutes,
     ...controllerRoutes(null),
     {

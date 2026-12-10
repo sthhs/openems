@@ -134,7 +134,7 @@ export class UserPermission {
      * @returns True if user is at least {@link Role.ADMIN} or a service user (see {@link User.settings}).
      */
     public static isUserAllowedToSeeDashboard(user: User): boolean {
-        return (user.isAtLeast(Role.ADMIN) || user.settings.isServiceUser) ?? false;
+        return (Role.isAtLeast(user.globalRole, Role.ADMIN) || user.settings?.isServiceUser) ?? false;
     }
 
     /**

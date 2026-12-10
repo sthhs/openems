@@ -1,0 +1,21 @@
+<ion-content>
+    <div class="ion-padding">
+        @if (!isLoaded) {
+            <ion-item lines="none">
+                <ion-spinner slot="start"></ion-spinner>
+                <ion-label>{{ "LOADING_SCREEN.LOADING" | translate }}</ion-label>
+            </ion-item>
+        } @else if (hasView) {
+            @if (title) {
+                <ion-list-header>
+                    <ion-label>{{ title | translate }}</ion-label>
+                </ion-list-header>
+            }
+            <formly-form [form]="form" [fields]="fields" [model]="model"></formly-form>
+        } @else {
+            <ion-item lines="none">
+                <ion-label class="ion-text-wrap">{{ "LIVE.COCKPIT.NOT_CONFIGURED" | translate }}</ion-label>
+            </ion-item>
+        }
+    </div>
+</ion-content>

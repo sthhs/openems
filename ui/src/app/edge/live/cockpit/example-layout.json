@@ -1,0 +1,55 @@
+{
+    "title": "Mein Cockpit",
+    "fields": [
+        {
+            "type": "oe-cockpit-weather",
+            "props": {
+                "componentId": "weather0"
+            }
+        },
+        {
+            "type": "oe-cockpit-energymonitor"
+        },
+        {
+            "fieldGroupClassName": "cockpit-row",
+            "fieldGroup": [
+                {
+                    "type": "oe-cockpit-value",
+                    "props": {
+                        "label": "Ladezustand",
+                        "channel": "_sum/EssSoc",
+                        "format": "TO_PERCENT",
+                        "icon": "battery-charging-outline"
+                    }
+                },
+                {
+                    "type": "oe-cockpit-value",
+                    "props": {
+                        "label": "Netz",
+                        "channel": "_sum/GridActivePower",
+                        "format": "POWER_IN_WATT",
+                        "icon": "swap-vertical-outline"
+                    }
+                },
+                {
+                    "type": "oe-cockpit-value",
+                    "props": {
+                        "label": "Erzeugung",
+                        "channel": "_sum/ProductionActivePower",
+                        "format": "POWER_IN_WATT",
+                        "icon": "sunny-outline"
+                    }
+                },
+                {
+                    "type": "oe-cockpit-value",
+                    "props": {
+                        "label": "Verbrauch",
+                        "channel": "_sum/ConsumptionActivePower",
+                        "format": "POWER_IN_WATT",
+                        "icon": "home-outline"
+                    }
+                }
+            ]
+        }
+    ]
+}

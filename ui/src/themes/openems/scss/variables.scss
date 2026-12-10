@@ -10,15 +10,15 @@ $font-family: var(--ion-font-family);
 
 :root[data-theme="light"] {
     /** primary **/
-    --ion-color-primary: #e8ae6a;
-    --ion-color-primary-rgb: 232, 174, 106;
-    --ion-color-primary-contrast: #000000;
-    --ion-color-primary-contrast-rgb: 0, 0, 0;
-    --ion-color-primary-shade: #cc995d;
-    --ion-color-primary-shade-rgb: rgb(204, 153, 93);
-    --ion-color-primary-tint: #eab679;
-    --ion-color-primary-surface: #fff2df;
-    --ion-color-primary-on-surface: #5b3514;
+    --ion-color-primary: #4db6e8;
+    --ion-color-primary-rgb: 77, 182, 232;
+    --ion-color-primary-contrast: #ffffff;
+    --ion-color-primary-contrast-rgb: 255, 255, 255;
+    --ion-color-primary-shade: #44a0cc;
+    --ion-color-primary-shade-rgb: rgb(68, 160, 204);
+    --ion-color-primary-tint: #5fbdea;
+    --ion-color-primary-surface: #e8f6fc;
+    --ion-color-primary-on-surface: #0d3b4d;
 
     /** secondary **/
     --ion-color-secondary: #f0c693;
@@ -49,14 +49,14 @@ $font-family: var(--ion-font-family);
 
 :root[data-theme="dark"] {
     /** primary **/
-    --ion-color-primary: #684529; // Header Color and Active Bars.
-    --ion-color-primary-rgb: 165, 130, 103;
-    --ion-color-primary-contrast: #040e11;
+    --ion-color-primary: #1f6f94; // Header Color and Active Bars.
+    --ion-color-primary-rgb: 31, 111, 148;
+    --ion-color-primary-contrast: #ffffff;
     --ion-color-primary-contrast-rgb: 255, 255, 255;
-    --ion-color-primary-shade: #b98255;
-    --ion-color-primary-tint: #864a22;
-    --ion-color-primary-surface: #463321;
-    --ion-color-primary-on-surface: #ffe0bd;
+    --ion-color-primary-shade: #4da6c8;
+    --ion-color-primary-tint: #2a84ad;
+    --ion-color-primary-surface: #16343f;
+    --ion-color-primary-on-surface: #bfe6f5;
 
     /** secondary **/
     --ion-color-secondary: #c1956b;

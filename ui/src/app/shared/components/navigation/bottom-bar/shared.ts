@@ -93,17 +93,45 @@ export namespace SharedBottomNavigationBar {
         const consumption = SharedConsumption.getNavigationTree(edge, config, translate);
         const weather = weatherComponent !== null ? SharedWeather.getNavigationTree(translate, weatherComponent) : null;
 
+        const children = edge.isOnline
+            ? [production, consumption, storage, grid, weather]
+                  .filter((el) => el !== null)
+                  .map((el) => new NavigationTree(...el))
+            : [];
+
+        // Custom read-only cockpit view(s), if any UI.Cockpit component is configured
+        if (edge.isOnline) {
+            // Read from config.components directly (not getComponentsByFactory):
+            // the factory index is not populated for runtime-added bundles.
+            const cockpits = Object.values(config.components).filter((c) => c.factoryId === "UI.Cockpit" && c.isEnabled);
+            // One menu entry per enabled instance. With a single instance keep the
+            // plain "cockpit" route (loads the first enabled one); with several,
+            // address each one explicitly via "cockpit/<id>" so the correct layout
+            // loads, and give each a unique navigation id.
+            const multiple = cockpits.length > 1;
+            cockpits.forEach((cockpit) => {
+                children.push(
+                    new NavigationTree(
+                        multiple ? "ui-cockpit-" + cockpit.id : "ui-cockpit",
+                        { baseString: multiple ? "cockpit/" + cockpit.id : "cockpit" },
+                        { name: "oe-cockpit" },
+                        cockpit.alias || "Cockpit",
+                        "label",
+                        [],
+                        null,
+                        { hideFavorite: true },
+                    ),
+                );
+            });
+        }
+
         return new NavigationTree(
             NavigationId.LIVE,
             { baseString: "live" },
             { name: "oe-cockpit" },
             translate.instant("MENU.COCKPIT"),
             "icon",
-            edge.isOnline
-                ? [production, consumption, storage, grid, weather]
-                      .filter((el) => el !== null)
-                      .map((el) => new NavigationTree(...el))
-                : [],
+            children,
             null,
             { accordionOpenedOnDefault: true, hideFavorite: true },
         );

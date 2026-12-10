@@ -1,0 +1,16 @@
+= UI Cockpit
+
+Stores a customizable, read-only *cockpit layout* (JSON) in its configuration.
+The layout is read from the EdgeConfig by the OpenEMS UI and rendered there
+(Formly-based cards with live channel binding). This component holds no logic
+and does nothing at runtime; it only persists the layout and makes it appear in
+the EdgeConfig.
+
+Multiple instances are allowed (one per cockpit view). The UI renders them under
+`device/:edgeId/live/cockpit` (and `.../cockpit/:cockpitId` for a specific
+instance).
+
+See the UI side for the layout language and an example:
+`ui/src/app/edge/live/cockpit/README.md` and `.../example-layout.json`.
+
+https://github.com/OpenEMS/openems/tree/develop/io.openems.edge.ui.cockpit[Source Code icon:github[]]

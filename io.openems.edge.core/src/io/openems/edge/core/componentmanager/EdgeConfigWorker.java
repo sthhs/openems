@@ -696,6 +696,14 @@ public class EdgeConfigWorker extends ComponentManagerWorker {
 					|| key.equals(OpenemsConstants.PROPERTY_PID)) {
 				// starting with "_" or known property
 				result.put(key, getPropertyAsJsonElement(properties, key));
+
+			} else if (factory == null) {
+				// No Factory definition available: the Factory's metatype/OCD could not be
+				// resolved for this Component (e.g. its bundle was added at runtime). Without
+				// this branch the Component's configured properties would be silently dropped,
+				// leaving the EdgeConfig incomplete. Report them so the UI and other consumers
+				// can still read the Component's actual configuration.
+				result.put(key, getPropertyAsJsonElement(properties, key));
 			}
 		}
 		return result;

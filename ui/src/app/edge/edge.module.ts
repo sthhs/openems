@@ -2,6 +2,7 @@ import { NgModule } from "@angular/core";
 import { SharedModule } from "./../shared/shared.module";
 import { EdgeComponent } from "./edge.component";
 import { HistoryModule } from "./history/history.module";
+import { CockpitModule } from "./live/cockpit/cockpit.module";
 import { LiveModule } from "./live/live.module";
 
 @NgModule({
@@ -9,6 +10,7 @@ import { LiveModule } from "./live/live.module";
         EdgeComponent,
     ],
     imports: [
+        CockpitModule,
         HistoryModule,
         LiveModule,
         SharedModule,
